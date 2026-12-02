@@ -34,7 +34,7 @@ python -m tcm_kgqa --config configs/demo.json ask --output-dir outputs/demo --qu
 
 offline-demo中的药材乙、方剂甲等全部是虚构名称。FixtureNER是字典匹配，MockChat返回预设样例，HashEmbedder是词法哈希向量；它们仅检查数据流，不是训练后的模型或医学性能基准。默认开关禁止真实模型与数据库调用。
 
-本次交付只验证离线逻辑和源码语法，没有执行模型训练、模型加载、真实推理、Neo4j连接或任何模型下载。
+当前验证状态（2026-12-02）：本机与Prof均已通过17项离线测试。Prof已准备Qwen3-8B、中文RoBERTa和BGE-M3完整权重，并通过PyTorch 2.6.0+cu124、Transformers 4.57.3及三类tokenizer的导入检查。Slurm GPU申请因资源忙未获分配，尚未执行真实CUDA模型推理、NER训练或Neo4j联调。
 
 ## 3. 在另一台设备使用真实模型
 
@@ -62,7 +62,7 @@ python -m tcm_kgqa --config configs/local.example.json train-ner --train data/ne
 python -m tcm_kgqa --config configs/local.example.json eval-ner --input data/ner/test.txt --output outputs/ner_test.json
 ```
 
-训练产物包括tokenizer文件、encoder目录、pointer_state.pt、manifest.json和history.json。不同随机种子分别设置输出目录，避免覆盖检查点。源码包含可运行的GlobalPointer与多标签损失；重型依赖和真实权重没有在本次环境中运行验证。
+训练产物包括tokenizer文件、encoder目录、pointer_state.pt、manifest.json和history.json。不同随机种子分别设置输出目录，避免覆盖检查点。源码包含GlobalPointer与多标签损失；真实NER检查点需要使用标注数据训练生成，当前尚未训练。
 
 ## 5. 本地数据准备
 
@@ -134,7 +134,7 @@ python -m tcm_kgqa eval-relations --gold data/relation_gold.jsonl --graph output
 ## 9. 代码边界
 
 - 这是模块化研究demo，不是经过临床验证的诊疗系统。
-- 真正模型与Neo4j后端已编写，但本次没有安装重型依赖或进行在线联调。
+- 真实模型后端与Neo4j适配器已编写；模型组件导入检查通过，实际CUDA模型运行与Neo4j联调尚未验证。
 - 图遍历返回有来源的断言，不自动推导新的因果或治疗结论；检索排序是基线实现。
 - 索引采用中文BM25与精确向量检索，向量文件为本机float32格式。大规模部署可替换为FAISS或数据库向量索引。
 - 配置或模型版本变化后重新构建产物；更换同路径权重时主动改变配置中的model_version，避免误用旧抽取检查点。

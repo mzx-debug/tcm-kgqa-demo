@@ -1,4 +1,4 @@
-# Optional real-backend dependencies; not installed during this task.
+# Optional real-backend dependencies; install explicitly on the target device.
 # For the offline demo, no third-party dependencies are required.
 torch>=2.3
 transformers>=4.51,<5
