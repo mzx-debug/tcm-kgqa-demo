@@ -1,0 +1,8 @@
+# Optional real-backend dependencies; not installed during this task.
+# For the offline demo, no third-party dependencies are required.
+torch>=2.3
+transformers>=4.51,<5
+numpy>=1.26
+safetensors>=0.4
+neo4j>=5.20,<7
+opencc-python-reimplemented>=0.1.7

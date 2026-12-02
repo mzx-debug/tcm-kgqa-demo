@@ -1,0 +1,56 @@
+{
+  "allow_model_calls": true,
+  "allow_database_calls": true,
+  "device": "cuda",
+  "ner": {
+    "backend": "local",
+    "encoder_dir": "/srv/models/chinese-roberta-wwm-ext",
+    "checkpoint_dir": "outputs/ner",
+    "head_size": 64,
+    "max_length": 384,
+    "stride": 64,
+    "batch_size": 4,
+    "epochs": 20,
+    "patience": 3,
+    "seed": 42,
+    "encoder_lr": 0.00002,
+    "head_lr": 0.001,
+    "threshold": 0
+  },
+  "chat": {
+    "backend": "service",
+    "base_url": "http://127.0.0.1:8000/v1",
+    "model": "Qwen3-8B",
+    "api_key_env": "TCM_API_KEY",
+    "qwen_no_think": true,
+    "max_new_tokens": 2048,
+    "timeout": 120
+  },
+  "embedding": {
+    "backend": "local",
+    "model_dir": "/srv/models/bge-m3",
+    "batch_size": 8,
+    "max_length": 512
+  },
+  "graph_backend": "neo4j",
+  "aliases_path": "examples/aliases.json",
+  "variant_map": {
+    "黃": "黄"
+  },
+  "include_source_metadata": true,
+  "resume": true,
+  "retrieval": {
+    "top_k": 8,
+    "max_context_chars": 5000,
+    "chunk_size": 384,
+    "overlap": 64,
+    "hops": 3
+  },
+  "neo4j": {
+    "uri": "bolt://127.0.0.1:7687",
+    "user": "neo4j",
+    "password_env": "NEO4J_PASSWORD",
+    "database": "neo4j"
+  },
+  "use_opencc": true
+}

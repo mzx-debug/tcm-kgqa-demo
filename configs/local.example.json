@@ -1,0 +1,47 @@
+{
+  "allow_model_calls": true,
+  "allow_database_calls": false,
+  "device": "cuda",
+  "ner": {
+    "backend": "local",
+    "encoder_dir": "/srv/models/chinese-roberta-wwm-ext",
+    "checkpoint_dir": "outputs/ner",
+    "head_size": 64,
+    "max_length": 384,
+    "stride": 64,
+    "batch_size": 4,
+    "epochs": 20,
+    "patience": 3,
+    "seed": 42,
+    "encoder_lr": 0.00002,
+    "head_lr": 0.001,
+    "threshold": 0
+  },
+  "chat": {
+    "backend": "local",
+    "model_dir": "/srv/models/Qwen3-8B",
+    "max_input_tokens": 6144,
+    "max_new_tokens": 1024
+  },
+  "embedding": {
+    "backend": "local",
+    "model_dir": "/srv/models/bge-m3",
+    "batch_size": 8,
+    "max_length": 512
+  },
+  "graph_backend": "memory",
+  "aliases_path": "examples/aliases.json",
+  "variant_map": {
+    "黃": "黄"
+  },
+  "include_source_metadata": true,
+  "resume": true,
+  "retrieval": {
+    "top_k": 8,
+    "max_context_chars": 5000,
+    "chunk_size": 384,
+    "overlap": 64,
+    "hops": 3
+  },
+  "use_opencc": true
+}

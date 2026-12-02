@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tcm-kgqa-demo"
+version = "0.1.0"
+description = "Local-data-first TCM NER, knowledge graph and grounded QA demo"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+ml = ["torch>=2.3", "transformers>=4.51,<5", "numpy>=1.26", "safetensors>=0.4"]
+graph = ["neo4j>=5.20,<7"]
+text = ["opencc-python-reimplemented>=0.1.7"]
+
+[project.scripts]
+tcm-demo = "tcm_kgqa.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["tcm_kgqa*"]
