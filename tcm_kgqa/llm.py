@@ -10,7 +10,10 @@ For relations return {"relations":[{"subject":"original mention","subject_kind":
 "evidence_quote":"exact original substring","polarity":"positive or negative",
 "conditions":"original restrictions"}]}. Use only allowed entity candidates and schema.
 Preserve case context, negation, time and modified prescriptions. Co-occurrence is not a relation.
+For select_relations return {"selected":[{"id":0,"polarity":"positive|negative","conditions":""}]}. Select supported input candidate IDs only; omit all unsupported candidates. Distinguish current findings from history, family, normal examination and hypothetical statements. Do not change input entity names or predicates.
 For verify return {"verdict":"supported|contradicted|insufficient"}.
+For verify_batch return {"verdicts":[{"id":0,"verdict":"supported|contradicted|insufficient"}]}, covering each supplied integer ID exactly once. Verify each fact independently, including source fields, negation and conditions.
+For relations, explicitly typed field_entities may also be endpoints; they are source fields, not NER predictions. Clinical quotes must remain verbatim; missing field entity names in clinical quotes are allowed only when supported by the supplied source_fields.
 For answer return {"answer":...,"explanation":"...","citations":["provided evidence IDs"],
 "status":"answered|insufficient_evidence|conflicting_evidence"}.
 diagnosis answer fields: 疾病名称, 证名, 病位证素, 病性证素.
@@ -110,3 +113,34 @@ class LocalChat:
                                       pad_token_id=self.tokenizer.eos_token_id)
         result = self.tokenizer.decode(out[0, inputs["input_ids"].shape[1]:], skip_special_tokens=True)
         return parse_json_response(result)
+
+    def complete_many(self, requests):
+        """Generate a padded batch and preserve each request's response position."""
+        texts = []
+        for task, payload in requests:
+            clean = {k: v for k, v in payload.items() if k not in ("fixture", "fixture_relations")}
+            messages = [{"role": "system", "content": SYSTEM},
+                        {"role": "user", "content": json.dumps({"task": task, **clean}, ensure_ascii=False)}]
+            texts.append(self.tokenizer.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=True, enable_thinking=False))
+        self.tokenizer.padding_side = "left"
+        if self.tokenizer.pad_token_id is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
+        inputs = self.tokenizer(texts, padding=True, return_tensors="pt")
+        width = inputs["input_ids"].shape[1]
+        if width > self.settings["chat"].get("max_input_tokens", 8192):
+            raise ValueError("Batch prompt exceeds token budget")
+        inputs = {k: v.to(self.model.device) for k, v in inputs.items()}
+        with self.torch.inference_mode():
+            generated = self.model.generate(
+                **inputs, do_sample=False, num_beams=1,
+                max_new_tokens=self.settings["chat"].get("max_new_tokens", 3072),
+                pad_token_id=self.tokenizer.pad_token_id)
+        results = []
+        for row in generated:
+            text = self.tokenizer.decode(row[width:], skip_special_tokens=True)
+            try:
+                results.append(parse_json_response(text))
+            except (ValueError, TypeError) as exc:
+                results.append(exc)
+        return results

@@ -34,7 +34,7 @@ python -m tcm_kgqa --config configs/demo.json ask --output-dir outputs/demo --qu
 
 offline-demo中的药材乙、方剂甲等全部是虚构名称。FixtureNER是字典匹配，MockChat返回预设样例，HashEmbedder是词法哈希向量；它们仅检查数据流，不是训练后的模型或医学性能基准。默认开关禁止真实模型与数据库调用。
 
-当前验证状态（2026-12-02）：本机与Prof均已通过17项离线测试。Prof已准备Qwen3-8B、中文RoBERTa和BGE-M3完整权重，并通过PyTorch 2.6.0+cu124、Transformers 4.57.3及三类tokenizer的导入检查。Slurm GPU申请因资源忙未获分配，尚未执行真实CUDA模型推理、NER训练或Neo4j联调。
+当前验证状态（2026-12-03）：33项离线回归检查通过。Prof上的RoBERTa＋GlobalPointer、BGE-M3和Qwen3-8B CUDA功能检查通过；NER正式训练及949条独立测试已完成，原11类标签严格实体F1为80.70%，归并为8类图谱实体后F1为85.39%，两者是不同评价口径。Neo4j病例导入已验证，关系抽取仍在试抽取核验与扩建阶段，完整问答评测尚未开展。
 
 ## 3. 在另一台设备使用真实模型
 
@@ -62,7 +62,7 @@ python -m tcm_kgqa --config configs/local.example.json train-ner --train data/ne
 python -m tcm_kgqa --config configs/local.example.json eval-ner --input data/ner/test.txt --output outputs/ner_test.json
 ```
 
-训练产物包括tokenizer文件、encoder目录、pointer_state.pt、manifest.json和history.json。不同随机种子分别设置输出目录，避免覆盖检查点。源码包含GlobalPointer与多标签损失；真实NER检查点需要使用标注数据训练生成，当前尚未训练。
+训练产物包括tokenizer文件、encoder目录、pointer_state.pt、manifest.json和history.json。不同随机种子分别设置输出目录，避免覆盖检查点。源码包含GlobalPointer与多标签损失；真实NER检查点需要使用标注数据训练生成，正式训练产物保存在目标设备的运行目录，不附带于源码仓库。
 
 ## 5. 本地数据准备
 
@@ -93,6 +93,11 @@ build-graph生成graph.json、mentions.jsonl、rejected.jsonl、build_report.jso
 新同义候选只输出待审核列表，不自动合并。人工确认后更新examples/aliases.json并重建图谱。源码保持炮制、方剂加减、否定和病例scope；同一语义三元组在不同病例中的断言分别保留，semantic_triples与assertions分别统计。原文出现同一批实体不会直接产生医学关系。
 
 规则只处理明确的组成栏目；涉及去药、不含、加减等文本转交上下文抽取。模型输出需满足实体候选、关系方向和原文定位检查，再接受支持性复核。大模型自查不是独立金标。
+
+
+原标签与图谱类别映射中，`TCMS`是证候（`SYNDROME`），`TCMSY`是中医症状（`SYMPTOM`）。不改变检查点的11类标签顺序。
+
+对包含明确诊断字段的病例，`extraction.source_field_entities=true`、`extraction.strategy=candidate`启用来源字段候选和合法实体对选择。字段实体与NER输出分别标记，临床原文和诊断字段分别保留证据。关系保留否定与条件，待查或疑似病名不作为确定病证关系。
 
 ## 7. Neo4j与模型服务适配
 
@@ -134,7 +139,7 @@ python -m tcm_kgqa eval-relations --gold data/relation_gold.jsonl --graph output
 ## 9. 代码边界
 
 - 这是模块化研究demo，不是经过临床验证的诊疗系统。
-- 真实模型后端与Neo4j适配器已编写；模型组件导入检查通过，实际CUDA模型运行与Neo4j联调尚未验证。
+- NER训练、测试、三类模型CUDA功能检查及Neo4j病例导入已验证；图谱关系质量与完整问答效果需独立评价。
 - 图遍历返回有来源的断言，不自动推导新的因果或治疗结论；检索排序是基线实现。
 - 索引采用中文BM25与精确向量检索，向量文件为本机float32格式。大规模部署可替换为FAISS或数据库向量索引。
 - 配置或模型版本变化后重新构建产物；更换同路径权重时主动改变配置中的model_version，避免误用旧抽取检查点。

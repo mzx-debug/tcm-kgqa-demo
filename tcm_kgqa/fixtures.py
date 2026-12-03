@@ -1,7 +1,7 @@
 """Entirely fictional data for offline wiring tests, never for medical evaluation."""
 from .types import Document
 
-LEXICON = {"病名甲": "TCMDT", "证候甲": "TCMSY", "症状甲": "TCMS", "舌象甲": "TC",
+LEXICON = {"病名甲": "TCMDT", "证候甲": "TCMS", "症状甲": "TCMSY", "舌象甲": "TC",
            "脉象甲": "PC", "治法甲": "TCMTM", "方剂甲": "TCMP",
            "药材乙": "CMM", "药材丙": "CMM"}
 

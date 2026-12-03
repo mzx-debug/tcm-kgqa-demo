@@ -4,7 +4,7 @@ from collections import Counter
 import json
 import zipfile
 from .types import Document, Mention, stable_id
-from .io import read_records
+from .io import read_records, parse_records
 from .schema import NER_LABELS
 
 def bio_records(path):
@@ -54,7 +54,7 @@ def _tcm_rows(path):
                 if name in archive.namelist():
                     if archive.getinfo(name).file_size > 250_000_000:
                         raise ValueError("Archive member exceeds demo size limit")
-                    for index, row in enumerate(json.loads(archive.read(name).decode("utf-8-sig"))):
+                    for index, row in enumerate(parse_records(archive.read(name).decode("utf-8-sig"), f"{path}!{name}")):
                         yield name, index, row
     else:
         for index, row in enumerate(read_records(path)):

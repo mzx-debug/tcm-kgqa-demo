@@ -13,7 +13,7 @@
     "epochs": 20,
     "patience": 3,
     "seed": 42,
-    "encoder_lr": 0.00002,
+    "encoder_lr": 2e-05,
     "head_lr": 0.001,
     "threshold": 0
   },
@@ -43,5 +43,10 @@
     "overlap": 64,
     "hops": 3
   },
-  "use_opencc": true
+  "use_opencc": true,
+  "extraction": {
+    "source_field_entities": true,
+    "verification_batch_size": 8,
+    "strategy": "candidate"
+  }
 }

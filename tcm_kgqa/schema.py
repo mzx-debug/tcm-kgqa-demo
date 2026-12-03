@@ -2,9 +2,9 @@
 NER_LABELS = ("TCMDT", "WMDT", "TCMS", "UD", "PC", "TC", "WMS",
               "TCMSY", "TCMTM", "TCMP", "CMM")
 NER_TO_KIND = {
-    "TCMDT": "DISEASE", "WMDT": "DISEASE", "TCMS": "SYMPTOM",
+    "TCMDT": "DISEASE", "WMDT": "DISEASE", "TCMS": "SYNDROME",
     "WMS": "SYMPTOM", "UD": "SYMPTOM", "PC": "PULSE", "TC": "TONGUE",
-    "TCMSY": "SYNDROME", "TCMTM": "TREATMENT", "TCMP": "FORMULA", "CMM": "HERB",
+    "TCMSY": "SYMPTOM", "TCMTM": "TREATMENT", "TCMP": "FORMULA", "CMM": "HERB",
 }
 KIND_NAMES = {"DISEASE": "病名", "SYNDROME": "证候", "SYMPTOM": "症状",
               "TONGUE": "舌象", "PULSE": "脉象", "TREATMENT": "治法",

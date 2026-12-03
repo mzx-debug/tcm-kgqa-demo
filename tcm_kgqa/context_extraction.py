@@ -1,0 +1,185 @@
+"""Source-aware relation extraction; field-derived entities remain distinct from NER."""
+import re
+from .types import Entity,Evidence,Fact
+from .schema import valid_relation,schema_for_prompt
+from .extraction import candidate_fact,metadata_facts,composition_rules,structured_formula_facts
+
+def source_candidates(doc):
+    result={}
+    for field,kind in (("lcd_name","DISEASE"),("norm_syndrome","SYNDROME")):
+        value=doc.metadata.get(field)
+        if isinstance(value,str) and value.strip():
+            result[(value,kind)]=field
+    return result
+
+def source_quote(text, quote):
+    """Restore layout-only differences while preserving every medical character."""
+    if not isinstance(quote,str) or not quote:
+        raise ValueError("evidence_not_in_source")
+    if quote in text:return quote
+    positions=[i for i,c in enumerate(text) if not c.isspace()]
+    plain="".join(text[i] for i in positions)
+    wanted="".join(c for c in quote if not c.isspace())
+    if not wanted:raise ValueError("evidence_not_in_source")
+    start=plain.find(wanted)
+    if start<0 or plain.find(wanted,start+1)>=0:
+        raise ValueError("evidence_not_in_source")
+    return text[positions[start]:positions[start+len(wanted)-1]+1]
+
+def context_candidate_fact(doc,mentions,row):
+    if not isinstance(row,dict):
+        raise ValueError("relation_not_an_object")
+    row=dict(row)
+    conditions=row.get("conditions")
+    if conditions is None:conditions=""
+    if not isinstance(conditions,str):raise ValueError("conditions_not_a_string")
+    if conditions:conditions=source_quote(doc.text,conditions)
+    row["conditions"]=conditions
+    row["evidence_quote"]=source_quote(doc.text,row.get("evidence_quote"))
+    ner={(m.text,m.kind) for m in mentions}
+    endpoints=[(row.get("subject"),row.get("subject_kind")),
+               (row.get("object"),row.get("object_kind"))]
+    if not valid_relation(row.get("predicate"),endpoints[0][1],endpoints[1][1]):
+        raise ValueError("relation_type_or_direction")
+    if all(endpoint in ner for endpoint in endpoints):
+        fact=candidate_fact(doc,mentions,row)
+    else:
+        fields=source_candidates(doc)
+        if any(endpoint not in ner and endpoint not in fields for endpoint in endpoints):
+            raise ValueError("entity_not_in_source_candidates")
+        quote=row.get("evidence_quote")
+        if not isinstance(quote,str) or not quote or quote not in doc.text:
+            raise ValueError("evidence_not_in_source")
+        if not any(endpoint in ner for endpoint in endpoints):
+            raise ValueError("field_only_relation_is_already_structured")
+        proofs=[Evidence(doc.id,quote,"text")]
+        for name,kind in endpoints:
+            if (name,kind) in ner:
+                if name not in quote:raise ValueError("entities_not_in_evidence")
+            else:
+                field=fields[(name,kind)]
+                proofs.append(Evidence(doc.id,name,field))
+        polarity=row.get("polarity")
+        if polarity not in ("positive","negative"):raise ValueError("invalid_polarity")
+        fact=Fact(Entity(*endpoints[0]),row["predicate"],Entity(*endpoints[1]),
+                  proofs,doc.id,polarity,str(row.get("conditions","")),"llm_source_context")
+    conditions=row.get("conditions","")
+    if not isinstance(conditions,str):
+        raise ValueError("conditions_not_a_string")
+    if conditions and conditions not in doc.text:
+        raise ValueError("condition_not_in_source")
+    if row.get("predicate")=="DISEASE_SYNDROME" and any(mark in row["evidence_quote"] for mark in ("?","？","待查","疑似","考虑","不除外","可能")):
+        raise ValueError("uncertain_diagnosis_context")
+    return fact
+
+def validated_verdicts(value,expected_ids):
+    rows=value.get("verdicts")
+    if not isinstance(rows,list):raise ValueError("batch_verdicts_missing")
+    result={}
+    for row in rows:
+        if not isinstance(row,dict):raise ValueError("invalid_verdict_row")
+        key=row.get("id");verdict=row.get("verdict")
+        if type(key) is not int or key not in expected_ids or key in result:
+            raise ValueError("invalid_or_duplicate_verdict_id")
+        if verdict not in ("supported","contradicted","insufficient"):
+            raise ValueError("unknown_verdict")
+        result[key]=verdict
+    if set(result)!=set(expected_ids):raise ValueError("incomplete_batch_verdicts")
+    return result
+
+class ContextRelationExtractor:
+    def __init__(self,chat,batch_size=8):
+        self.chat,self.batch_size=chat,batch_size
+
+    def extract(self,doc,mentions):
+        accepted=list(metadata_facts(doc))
+        accepted.extend(structured_formula_facts(doc))
+        accepted.extend(composition_rules(doc,mentions))
+        fields={field:doc.metadata[field] for field in source_candidates(doc).values()}
+        field_entities=[{"text":name,"kind":kind,"source_field":field,"origin":"source_field"}
+                        for (name,kind),field in source_candidates(doc).items()]
+        payload={"text":doc.text,"source_kind":doc.source_kind,"source_fields":fields,
+                 "entities":[{"text":m.text,"kind":m.kind,"start":m.start,"end":m.end,
+                              "origin":"ner"} for m in mentions],
+                 "field_entities":field_entities,"schema":schema_for_prompt(),
+                 "instructions":"Use NER and explicitly typed field entities only. A source diagnosis may link to a manifestation supported by this same record. Keep negation and context. Use conditions as an empty string when absent. Use a short exact clinical quote, preferably one sentence; field evidence is recorded separately. Do not manufacture absent treatments or formulas."}
+        response=self.chat.complete("relations",payload)
+        rows=response.get("relations")
+        if not isinstance(rows,list):raise ValueError("relations_array_missing")
+        valid=[];rejected=[]
+        for index,row in enumerate(rows):
+            try:
+                fact=context_candidate_fact(doc,mentions,row)
+                clean={**row,"conditions":fact.conditions,"evidence_quote":next(e.quote for e in fact.evidence if e.field=="text")}
+                valid.append((index,clean,fact))
+            except (ValueError,TypeError,KeyError) as exc:
+                rejected.append({"doc_id":doc.id,"candidate":row,"reason":str(exc)})
+        for start in range(0,len(valid),self.batch_size):
+            batch=valid[start:start+self.batch_size]
+            response=self.chat.complete("verify_batch",{
+                "text":doc.text,"source_fields":fields,"schema":schema_for_prompt(),
+                "candidates":[{"id":local_id,"fact":row} for local_id,(i,row,fact) in enumerate(batch)]})
+            verdicts=validated_verdicts(response,set(range(len(batch))))
+            for local_id,(index,row,fact) in enumerate(batch):
+                if verdicts[local_id]=="supported":accepted.append(fact)
+                else:rejected.append({"doc_id":doc.id,"candidate":row,
+                                      "reason":"verification_"+verdicts[local_id]})
+        return accepted,rejected
+
+def mention_quote(text, mention):
+    boundaries="。；;\n"
+    start=max(text.rfind(mark,0,mention.start) for mark in boundaries)+1
+    stops=[p for mark in boundaries if (p:=text.find(mark,mention.end))>=0]
+    end=min(stops)+1 if stops else len(text)
+    start=max(start,mention.start-70)
+    end=min(end,mention.end+70)
+    return text[start:end]
+
+class CandidateRelationExtractor(ContextRelationExtractor):
+    """Select supported source-syndrome/manifestation pairs before verification."""
+    def extract(self, doc, mentions):
+        accepted=list(metadata_facts(doc))
+        accepted.extend(structured_formula_facts(doc))
+        accepted.extend(composition_rules(doc,mentions))
+        rejected=[];syndrome=doc.metadata.get("norm_syndrome");candidates=[]
+        if isinstance(syndrome,str) and syndrome.strip():
+            for mention in mentions:
+                if mention.kind not in ("SYMPTOM","TONGUE","PULSE"):continue
+                candidates.append({"subject":syndrome,"subject_kind":"SYNDROME",
+                    "predicate":"SYNDROME_MANIFESTATION","object":mention.text,
+                    "object_kind":mention.kind,"evidence_quote":mention_quote(doc.text,mention)})
+        if candidates:
+            response=self.chat.complete("select_relations",{
+                "text":doc.text,"source_fields":{k:doc.metadata.get(k) for k in ("lcd_name","norm_syndrome")},
+                "subject":{"name":syndrome,"kind":"SYNDROME"},
+                "candidates":[{"id":i,"object":row["object"],"object_kind":row["object_kind"],
+                               "evidence_quote":row["evidence_quote"]} for i,row in enumerate(candidates)],
+                "instructions":"Select only current-patient abnormal manifestations, relevant tongue/pulse findings, or explicitly denied abnormal findings recorded with the source syndrome. Skip historical resolved symptoms, relatives, hypothetical diagnoses and routine normal examination statements. Positive means this exact named manifestation is present; negative means the source explicitly denies this exact named manifestation. An inherently negative phrase such as absence of sweating can itself be a positive recorded finding. Do not infer a universal causal claim. Return selected IDs only; conditions must be an exact source phrase or empty."})
+            selected=response.get("selected")
+            if not isinstance(selected,list):raise ValueError("selected_array_missing")
+            valid=[];seen=set()
+            for decision in selected:
+                try:
+                    if not isinstance(decision,dict):raise ValueError("invalid_selection")
+                    index=decision.get("id")
+                    if type(index) is not int or index<0 or index>=len(candidates) or index in seen:raise ValueError("invalid_selection_id")
+                    seen.add(index);row={**candidates[index],"polarity":decision.get("polarity"),"conditions":decision.get("conditions","")}
+                    fact=context_candidate_fact(doc,mentions,row)
+                    valid.append((row,fact))
+                except (ValueError,TypeError,KeyError) as exc:
+                    rejected.append({"doc_id":doc.id,"candidate":decision,"reason":str(exc)})
+            for start in range(0,len(valid),self.batch_size):
+                group=valid[start:start+self.batch_size]
+                response=self.chat.complete("verify_batch",{"text":doc.text,
+                    "source_fields":{"norm_syndrome":syndrome},
+                    "candidates":[{"id":i,"fact":row} for i,(row,fact) in enumerate(group)]})
+                verdicts=validated_verdicts(response,set(range(len(group))))
+                for i,(row,fact) in enumerate(group):
+                    if verdicts[i]=="supported":accepted.append(fact)
+                    else:rejected.append({"doc_id":doc.id,"candidate":row,"reason":"verification_"+verdicts[i]})
+        kinds={m.kind for m in mentions}
+        if "TREATMENT" in kinds or ("FORMULA" in kinds and bool(kinds&{"HERB","DISEASE","SYNDROME"})) or {"DISEASE","SYNDROME"}<=kinds:
+            other,fails=super().extract(doc,mentions)
+            accepted.extend(f for f in other if f.method not in ("source_metadata","structured","rule") and f.predicate!="SYNDROME_MANIFESTATION")
+            rejected.extend(fails)
+        return accepted,rejected

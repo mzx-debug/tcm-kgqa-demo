@@ -45,6 +45,28 @@ class CoreTests(unittest.TestCase):
             self.assertIn("证候甲", doc.retrieval_text())
             self.assertEqual(doc.metadata["norm_syndrome"], "证候甲")
 
+    def test_tcm_sd_json_lines_with_json_extension(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"train.json"
+            rows = [{"description": "record A", "detection": "pulse A"},
+                    {"description": "record B", "detection": "pulse B"}]
+            path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+            docs = list(tcm_sd_documents(path))
+            self.assertEqual(len(docs), 2)
+            self.assertEqual(docs[1].metadata["source_index"], 1)
+
+    def test_tcm_sd_zip_accepts_json_lines_and_arrays(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"cases.zip"
+            row = {"description": "record", "detection": "pulse"}
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("train.json", json.dumps(row)+"\n"+json.dumps(row)+"\n")
+                archive.writestr("dev.json", json.dumps([row]))
+            docs = list(tcm_sd_documents(path))
+            self.assertEqual(len(docs), 3)
+            self.assertEqual([d.metadata["source_file"] for d in docs], ["train.json", "train.json", "dev.json"])
+
     def test_classic_prose_formula_not_assumed_to_be_herb_array(self):
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder)/"classic.jsonl"

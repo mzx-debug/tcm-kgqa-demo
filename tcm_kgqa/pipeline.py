@@ -24,11 +24,16 @@ def build_graph(config, documents, output_dir):
             raise ValueError("Fixture NER only accepts fictional fixtures; select a local NER checkpoint")
     ner, chat = ner_provider(config), chat_provider(config)
     normalizer = normalizer_from(config)
-    extractor = RelationExtractor(chat, config.get("include_source_metadata", True))
+    if config.get("extraction", {}).get("source_field_entities", False):
+        from .context_extraction import ContextRelationExtractor, CandidateRelationExtractor
+        constructor = CandidateRelationExtractor if config.get("extraction", {}).get("strategy") == "candidate" else ContextRelationExtractor
+        extractor = constructor(chat, config.get("extraction", {}).get("verification_batch_size", 8))
+    else:
+        extractor = RelationExtractor(chat, config.get("include_source_metadata", True))
     out = Path(output_dir); out.mkdir(parents=True, exist_ok=True)
     accepted, rejected, mentions_out = [], [], []
     for doc in documents:
-        cache_key = stable_id("extract-v1", asdict(doc), config)
+        cache_key = stable_id("extract-v2-tcm-label-contract", asdict(doc), config)
         cache_path = out/"checkpoints"/(cache_key+".json")
         if config.get("resume", True) and cache_path.exists():
             cached = read_json(cache_path)
