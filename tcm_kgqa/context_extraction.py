@@ -136,42 +136,56 @@ def mention_quote(text, mention):
     return text[start:end]
 
 class CandidateRelationExtractor(ContextRelationExtractor):
-    """Select supported source-syndrome/manifestation pairs before verification."""
+    """The model selects signed propositions; endpoints and evidence stay fixed."""
     def extract(self, doc, mentions):
         accepted=list(metadata_facts(doc))
         accepted.extend(structured_formula_facts(doc))
         accepted.extend(composition_rules(doc,mentions))
-        rejected=[];syndrome=doc.metadata.get("norm_syndrome");candidates=[]
+        rejected=[];syndrome=doc.metadata.get("norm_syndrome");candidates=[];manifestations=[]
         if isinstance(syndrome,str) and syndrome.strip():
             for mention in mentions:
                 if mention.kind not in ("SYMPTOM","TONGUE","PULSE"):continue
-                candidates.append({"subject":syndrome,"subject_kind":"SYNDROME",
-                    "predicate":"SYNDROME_MANIFESTATION","object":mention.text,
-                    "object_kind":mention.kind,"evidence_quote":mention_quote(doc.text,mention)})
+                base={"subject":syndrome,"subject_kind":"SYNDROME",
+                      "predicate":"SYNDROME_MANIFESTATION","object":mention.text,
+                      "object_kind":mention.kind,"evidence_quote":mention_quote(doc.text,mention)}
+                mention_id=len(manifestations)
+                manifestations.append({"mention_id":mention_id,"text":mention.text,"kind":mention.kind,
+                    "context":doc.text[max(0,mention.start-28):min(len(doc.text),mention.end+28)]})
+                candidates.extend([{**base,"polarity":"positive","mention_id":mention_id},
+                                   {**base,"polarity":"negative","mention_id":mention_id}])
         if candidates:
             response=self.chat.complete("select_relations",{
                 "text":doc.text,"source_fields":{k:doc.metadata.get(k) for k in ("lcd_name","norm_syndrome")},
-                "subject":{"name":syndrome,"kind":"SYNDROME"},
-                "candidates":[{"id":i,"object":row["object"],"object_kind":row["object_kind"],
-                               "evidence_quote":row["evidence_quote"]} for i,row in enumerate(candidates)],
-                "instructions":"Select only current-patient abnormal manifestations, relevant tongue/pulse findings, or explicitly denied abnormal findings recorded with the source syndrome. Skip historical resolved symptoms, relatives, hypothetical diagnoses and routine normal examination statements. Positive means this exact named manifestation is present; negative means the source explicitly denies this exact named manifestation. An inherently negative phrase such as absence of sweating can itself be a positive recorded finding. Do not infer a universal causal claim. Return selected IDs only; conditions must be an exact source phrase or empty."})
+                "subject":{"name":syndrome,"kind":"SYNDROME"},"manifestations":manifestations,
+                "candidates":[{"id":i,"mention_id":row["mention_id"],"polarity":row["polarity"]}
+                               for i,row in enumerate(candidates)],
+                "required_output":{"selected":[0,3]},
+                "instructions":"Select candidate proposition IDs only. Each candidate fixes both the manifestation and polarity: even ID means this named manifestation is present; odd ID means the source explicitly denies this named manifestation. Select at most one sign per mention. Include current abnormal manifestations and relevant tongue/pulse findings. Skip historical resolved symptoms, relatives, hypothetical diagnoses and routine normal examinations. A negative phrase that is itself a symptom name must be interpreted as that exact name. Return JSON selected integer candidate IDs, never mention IDs. An empty selection is allowed."})
             selected=response.get("selected")
             if not isinstance(selected,list):raise ValueError("selected_array_missing")
             valid=[];seen=set()
             for decision in selected:
                 try:
-                    if not isinstance(decision,dict):raise ValueError("invalid_selection")
-                    index=decision.get("id")
+                    if type(decision) is int:index=decision;conditions=""
+                    elif isinstance(decision,dict):index=decision.get("id");conditions=decision.get("conditions","")
+                    else:raise ValueError("invalid_selection")
                     if type(index) is not int or index<0 or index>=len(candidates) or index in seen:raise ValueError("invalid_selection_id")
-                    seen.add(index);row={**candidates[index],"polarity":decision.get("polarity"),"conditions":decision.get("conditions","")}
+                    seen.add(index);row={**candidates[index],"conditions":conditions}
+                    if isinstance(decision,dict) and decision.get("polarity",row["polarity"])!=row["polarity"]:
+                        raise ValueError("polarity_conflicts_with_proposition")
                     fact=context_candidate_fact(doc,mentions,row)
                     valid.append((row,fact))
                 except (ValueError,TypeError,KeyError) as exc:
                     rejected.append({"doc_id":doc.id,"candidate":decision,"reason":str(exc)})
+            counts={}
+            for row,fact in valid:counts[row["mention_id"]]=counts.get(row["mention_id"],0)+1
+            conflicts=[(row,fact) for row,fact in valid if counts[row["mention_id"]]>1]
+            rejected.extend({"doc_id":doc.id,"candidate":row,"reason":"conflicting_signed_selections"} for row,f in conflicts)
+            valid=[(row,fact) for row,fact in valid if counts[row["mention_id"]]==1]
             for start in range(0,len(valid),self.batch_size):
                 group=valid[start:start+self.batch_size]
                 response=self.chat.complete("verify_batch",{"text":doc.text,
-                    "source_fields":{"norm_syndrome":syndrome},
+                    "source_fields":{"norm_syndrome":syndrome},"schema":schema_for_prompt(),
                     "candidates":[{"id":i,"fact":row} for i,(row,fact) in enumerate(group)]})
                 verdicts=validated_verdicts(response,set(range(len(group))))
                 for i,(row,fact) in enumerate(group):

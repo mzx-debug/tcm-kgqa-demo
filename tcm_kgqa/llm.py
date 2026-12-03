@@ -10,7 +10,7 @@ For relations return {"relations":[{"subject":"original mention","subject_kind":
 "evidence_quote":"exact original substring","polarity":"positive or negative",
 "conditions":"original restrictions"}]}. Use only allowed entity candidates and schema.
 Preserve case context, negation, time and modified prescriptions. Co-occurrence is not a relation.
-For select_relations return {"selected":[{"id":0,"polarity":"positive|negative","conditions":""}]}. Select supported input candidate IDs only; omit all unsupported candidates. Distinguish current findings from history, family, normal examination and hypothetical statements. Do not change input entity names or predicates.
+For select_relations return {"selected":[0,3]}. Select supported input candidate proposition IDs only. Their endpoints and polarity are predefined. Omit unsupported candidates and never select opposite signs of one mention. Distinguish current findings from history, family, normal examination and hypothetical statements.
 For verify return {"verdict":"supported|contradicted|insufficient"}.
 For verify_batch return {"verdicts":[{"id":0,"verdict":"supported|contradicted|insufficient"}]}, covering each supplied integer ID exactly once. Verify each fact independently, including source fields, negation and conditions.
 For relations, explicitly typed field_entities may also be endpoints; they are source fields, not NER predictions. Clinical quotes must remain verbatim; missing field entity names in clinical quotes are allowed only when supported by the supplied source_fields.

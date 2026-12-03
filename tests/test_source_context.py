@@ -88,7 +88,7 @@ class SourceContextTests(unittest.TestCase):
         doc,mentions,row=self.example()
         class Chat:
             def complete(self,task,payload):
-                if task=="select_relations":return {"selected":[{"id":1,"polarity":"negative","conditions":None}]}
+                if task=="select_relations":return {"selected":[{"id":3,"polarity":"negative","conditions":None}]}
                 return {"verdicts":[{"id":0,"verdict":"supported"}]}
         facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
         self.assertEqual(len(facts),1)
@@ -105,3 +105,30 @@ class SourceContextTests(unittest.TestCase):
                    object="SyndromeA",object_kind="SYNDROME",evidence_quote=doc.text)
         with self.assertRaisesRegex(ValueError,"uncertain_diagnosis"):
             context_candidate_fact(doc,mentions,row)
+
+    def test_integer_selection_carries_its_predefined_polarity(self):
+        from tcm_kgqa.context_extraction import CandidateRelationExtractor
+        doc,mentions,row=self.example()
+        class Chat:
+            def complete(self,task,payload):
+                if task=="select_relations":return {"selected":[1]}
+                return {"verdicts":[{"id":0,"verdict":"supported"}]}
+        facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
+        self.assertEqual([(f.object.name,f.polarity) for f in facts],[("symptomA","negative")])
+
+    def test_opposite_signed_selections_are_not_both_accepted(self):
+        from tcm_kgqa.context_extraction import CandidateRelationExtractor
+        doc,mentions,row=self.example()
+        class Chat:
+            def complete(self,task,payload):return {"selected":[0,1]}
+        facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
+        self.assertEqual(facts,[])
+        self.assertTrue(all(r["reason"]=="conflicting_signed_selections" for r in rejected))
+
+    def test_model_cannot_change_a_selected_propositions_polarity(self):
+        from tcm_kgqa.context_extraction import CandidateRelationExtractor
+        doc,mentions,row=self.example()
+        class Chat:
+            def complete(self,task,payload):return {"selected":[{"id":0,"polarity":"negative"}]}
+        facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
+        self.assertEqual(facts,[]);self.assertEqual(rejected[0]["reason"],"polarity_conflicts_with_proposition")
