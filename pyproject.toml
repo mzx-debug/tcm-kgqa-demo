@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
+data = ["lxml>=5,<7"]
 ml = ["torch>=2.6", "transformers>=4.51,<5", "numpy>=1.26", "safetensors>=0.4"]
 graph = ["neo4j>=5.20,<7"]
 text = ["opencc-python-reimplemented>=0.1.7"]

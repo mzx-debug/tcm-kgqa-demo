@@ -34,7 +34,7 @@ python -m tcm_kgqa --config configs/demo.json ask --output-dir outputs/demo --qu
 
 offline-demo中的药材乙、方剂甲等全部是虚构名称。FixtureNER是字典匹配，MockChat返回预设样例，HashEmbedder是词法哈希向量；它们仅检查数据流，不是训练后的模型或医学性能基准。默认开关禁止真实模型与数据库调用。
 
-当前验证状态（2026-12-03）：38项离线回归检查通过。Prof上的RoBERTa＋GlobalPointer、BGE-M3和Qwen3-8B CUDA功能检查通过；NER正式训练及949条独立测试已完成，原11类标签严格实体F1为80.70%，归并为8类图谱实体后F1为85.39%（其中症状类F1为64.68%，召回率为54.24%），两者是不同评价口径。Neo4j病例导入已验证，关系抽取仍在试抽取核验与扩建阶段，完整问答评测尚未开展。
+当前验证状态（2026-12-03）：43项回归检查通过。Prof上的RoBERTa＋GlobalPointer、BGE-M3和Qwen3-8B CUDA功能检查通过；NER正式训练及949条独立测试已完成，原11类标签严格实体F1为80.70%，归并为8类图谱实体后F1为85.39%（其中症状类F1为64.68%，召回率为54.24%），两者是不同评价口径。Neo4j病例导入已验证，关系抽取仍在试抽取核验与扩建阶段，完整问答评测尚未开展。
 
 ## 3. 在另一台设备使用真实模型
 
@@ -154,3 +154,13 @@ python -m tcm_kgqa eval-relations --gold data/relation_gold.jsonl --graph output
 - Qwen3-8B：https://huggingface.co/Qwen/Qwen3-8B
 - 中文RoBERTa：https://huggingface.co/hfl/chinese-roberta-wwm-ext
 - BGE-M3：https://huggingface.co/BAAI/bge-m3
+
+## 11. Public upstream classical-text preparation
+
+The separate `tools/prepare_jicheng.py` utility parses a pinned public `jicheng/jc.data` HTML snapshot. This is an independently prepared corpus, not a reproduction of the gated `tc_medical_base` files. Install the parser dependency with `python -m pip install -e ".[data]"`.
+
+```bash
+python tools/prepare_jicheng.py --input /path/to/five-book-snapshot --output /path/to/prepared
+```
+
+The input contains `revision.json` and one `<book>/index.html` per selected book. Output retains original text, chapter paths, HTML locations, source URLs, source hashes, formula text, original quantities and unresolved anonymous recipes. Automatic parsing does not establish clinical correctness. Keep attribution to https://jicheng.tw/tcm/ and check https://jicheng.tw/tcm/copyright.html and individual page notices. The processed corpus and model vectors are not included in this code repository.
