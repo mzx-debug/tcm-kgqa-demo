@@ -119,7 +119,11 @@ class ContextRelationExtractor:
             response=self.chat.complete("verify_batch",{
                 "text":doc.text,"source_fields":fields,"schema":schema_for_prompt(),
                 "candidates":[{"id":local_id,"fact":row} for local_id,(i,row,fact) in enumerate(batch)]})
-            verdicts=validated_verdicts(response,set(range(len(batch))))
+            try:
+                verdicts=validated_verdicts(response,set(range(len(batch))))
+            except ValueError as exc:
+                rejected.extend({"doc_id":doc.id,"candidate":row,"reason":"invalid_verification_batch:"+str(exc),"verification_response":response} for index,row,fact in batch)
+                continue
             for local_id,(index,row,fact) in enumerate(batch):
                 if verdicts[local_id]=="supported":accepted.append(fact)
                 else:rejected.append({"doc_id":doc.id,"candidate":row,
@@ -187,7 +191,11 @@ class CandidateRelationExtractor(ContextRelationExtractor):
                 response=self.chat.complete("verify_batch",{"text":doc.text,
                     "source_fields":{"norm_syndrome":syndrome},"schema":schema_for_prompt(),
                     "candidates":[{"id":i,"fact":row} for i,(row,fact) in enumerate(group)]})
-                verdicts=validated_verdicts(response,set(range(len(group))))
+                try:
+                    verdicts=validated_verdicts(response,set(range(len(group))))
+                except ValueError as exc:
+                    rejected.extend({"doc_id":doc.id,"candidate":row,"reason":"invalid_verification_batch:"+str(exc),"verification_response":response} for row,fact in group)
+                    continue
                 for i,(row,fact) in enumerate(group):
                     if verdicts[i]=="supported":accepted.append(fact)
                     else:rejected.append({"doc_id":doc.id,"candidate":row,"reason":"verification_"+verdicts[i]})

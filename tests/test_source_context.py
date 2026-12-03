@@ -132,3 +132,16 @@ class SourceContextTests(unittest.TestCase):
             def complete(self,task,payload):return {"selected":[{"id":0,"polarity":"negative"}]}
         facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
         self.assertEqual(facts,[]);self.assertEqual(rejected[0]["reason"],"polarity_conflicts_with_proposition")
+
+    def test_malformed_verification_rejects_candidates_instead_of_accepting_them(self):
+        from tcm_kgqa.context_extraction import CandidateRelationExtractor
+        doc,mentions,row=self.example()
+        class Chat:
+            def complete(self,task,payload):
+                if task=="select_relations":return {"selected":[0]}
+                return {"verdicts":[{"id":0,"verdict":"unknown_label"}]}
+        facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
+        self.assertEqual(facts,[])
+        self.assertEqual(len(rejected),1)
+        self.assertTrue(rejected[0]["reason"].startswith("invalid_verification_batch:"))
+        self.assertIn("verification_response",rejected[0])
