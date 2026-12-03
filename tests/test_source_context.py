@@ -86,9 +86,11 @@ class SourceContextTests(unittest.TestCase):
     def test_candidate_selection_keeps_only_supported_ids(self):
         from tcm_kgqa.context_extraction import CandidateRelationExtractor
         doc,mentions,row=self.example()
+        doc.text="patient has symptomA and denies symptomB"
+        for m in mentions:m.start=doc.text.index(m.text);m.end=m.start+len(m.text)
         class Chat:
             def complete(self,task,payload):
-                if task=="select_relations":return {"selected":[{"id":3,"polarity":"negative","conditions":None}]}
+                if task=="select_relations":return {"selected":[{"id":1,"polarity":"negative","conditions":None}]}
                 return {"verdicts":[{"id":0,"verdict":"supported"}]}
         facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
         self.assertEqual(len(facts),1)
@@ -109,21 +111,25 @@ class SourceContextTests(unittest.TestCase):
     def test_integer_selection_carries_its_predefined_polarity(self):
         from tcm_kgqa.context_extraction import CandidateRelationExtractor
         doc,mentions,row=self.example()
+        doc.text="patient has symptomA and denies symptomB"
+        for m in mentions:m.start=doc.text.index(m.text);m.end=m.start+len(m.text)
         class Chat:
             def complete(self,task,payload):
                 if task=="select_relations":return {"selected":[1]}
                 return {"verdicts":[{"id":0,"verdict":"supported"}]}
         facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
-        self.assertEqual([(f.object.name,f.polarity) for f in facts],[("symptomA","negative")])
+        self.assertEqual([(f.object.name,f.polarity) for f in facts],[("symptomB","negative")])
 
-    def test_opposite_signed_selections_are_not_both_accepted(self):
+    def test_only_one_source_supported_sign_is_presented_per_mention(self):
         from tcm_kgqa.context_extraction import CandidateRelationExtractor
-        doc,mentions,row=self.example()
+        doc,mentions,row=self.example();captured=[]
         class Chat:
-            def complete(self,task,payload):return {"selected":[0,1]}
+            def complete(self,task,payload):
+                captured.extend(payload["candidates"]);return {"selected":[]}
         facts,rejected=CandidateRelationExtractor(Chat()).extract(doc,mentions)
+        self.assertEqual([p["polarity"] for p in captured],["positive","positive"])
+        self.assertEqual(len({p["mention_id"] for p in captured}),len(captured))
         self.assertEqual(facts,[])
-        self.assertTrue(all(r["reason"]=="conflicting_signed_selections" for r in rejected))
 
     def test_model_cannot_change_a_selected_propositions_polarity(self):
         from tcm_kgqa.context_extraction import CandidateRelationExtractor
@@ -145,3 +151,16 @@ class SourceContextTests(unittest.TestCase):
         self.assertEqual(len(rejected),1)
         self.assertTrue(rejected[0]["reason"].startswith("invalid_verification_batch:"))
         self.assertIn("verification_response",rejected[0])
+
+    def test_local_negation_and_trigger_phrases(self):
+        from tcm_kgqa.context_extraction import manifestation_polarity
+        cases=[("patient denies symptomA","symptomA","negative"),
+               ("patient has symptomA","symptomA","positive"),
+               ("\u65e0\u660e\u663e\u8bf1\u56e0\u51fa\u73b0\u80f8\u75db","\u80f8\u75db","positive"),
+               ("\u65e0\u5934\u6655\u3001\u5934\u75db","\u5934\u75db","negative"),
+               ("\u65e0\u5934\u6655\uff0c\u4f46\u80f8\u75db","\u80f8\u75db","positive"),
+               ("\u60a3\u8005\u65e0\u529b","\u65e0\u529b","positive"),
+               ("\u5076\u6709\u6c57\u51fa","\u5076\u6709\u6c57\u51fa","positive")]
+        for text,name,expected in cases:
+            start=text.index(name);mention=Mention(name,"TCMSY",start,start+len(name))
+            self.assertEqual(manifestation_polarity(text,mention),expected)

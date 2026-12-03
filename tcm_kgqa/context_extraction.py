@@ -139,6 +139,23 @@ def mention_quote(text, mention):
     end=min(end,mention.end+70)
     return text[start:end]
 
+def manifestation_polarity(text, mention):
+    """Conservative local negation cue; the model must still select and verify."""
+    if re.match(r"^(?:[?\uff1f]|\u5f85\u67e5)",text[mention.end:]):return None
+    prefix=text[max(0,mention.start-40):mention.start]
+    prefix=re.split(r"[,\uff0c;\uff1b\u3002!?\uff01\uff1f\n]",prefix)[-1]
+    prefix=re.sub(r"(?:\u65e0|\u672a\u89c1)(?:\u660e\u663e)?\u8bf1\u56e0","",prefix)
+    pattern=r"\u5426\u8ba4|\u672a\u89c1|\u4e0d\u4f34|\u6ca1\u6709|\u672a\u8bc9|\u65e0|\b(?:denies|denied|without|no)\b"
+    cues=list(re.finditer(pattern,prefix,flags=re.I))
+    if cues:
+        rest=prefix[cues[-1].end():]
+        if re.search(r"\u4f46|\u800c|\u51fa\u73b0|\u4f34\u6709|\bbut\b|\bhowever\b",rest,flags=re.I):return "positive"
+        if len(rest)>24:return None
+        return "negative"
+    suffix=text[mention.end:mention.end+10]
+    if re.match(r"\s*(?:\([ -]\)|\uff08[ -]\uff09|\u9634\u6027)",suffix):return "negative"
+    return "positive"
+
 class CandidateRelationExtractor(ContextRelationExtractor):
     """The model selects signed propositions; endpoints and evidence stay fixed."""
     def extract(self, doc, mentions):
@@ -149,14 +166,15 @@ class CandidateRelationExtractor(ContextRelationExtractor):
         if isinstance(syndrome,str) and syndrome.strip():
             for mention in mentions:
                 if mention.kind not in ("SYMPTOM","TONGUE","PULSE"):continue
+                polarity=manifestation_polarity(doc.text,mention)
+                if polarity is None:continue
                 base={"subject":syndrome,"subject_kind":"SYNDROME",
                       "predicate":"SYNDROME_MANIFESTATION","object":mention.text,
                       "object_kind":mention.kind,"evidence_quote":mention_quote(doc.text,mention)}
                 mention_id=len(manifestations)
                 manifestations.append({"mention_id":mention_id,"text":mention.text,"kind":mention.kind,
                     "context":doc.text[max(0,mention.start-28):min(len(doc.text),mention.end+28)]})
-                candidates.extend([{**base,"polarity":"positive","mention_id":mention_id},
-                                   {**base,"polarity":"negative","mention_id":mention_id}])
+                candidates.append({**base,"polarity":polarity,"mention_id":mention_id})
         if candidates:
             response=self.chat.complete("select_relations",{
                 "text":doc.text,"source_fields":{k:doc.metadata.get(k) for k in ("lcd_name","norm_syndrome")},
@@ -164,7 +182,7 @@ class CandidateRelationExtractor(ContextRelationExtractor):
                 "candidates":[{"id":i,"mention_id":row["mention_id"],"polarity":row["polarity"]}
                                for i,row in enumerate(candidates)],
                 "required_output":{"selected":[0,3]},
-                "instructions":"Select candidate proposition IDs only. Each candidate fixes both the manifestation and polarity: even ID means this named manifestation is present; odd ID means the source explicitly denies this named manifestation. Select at most one sign per mention. Include current abnormal manifestations and relevant tongue/pulse findings. Skip historical resolved symptoms, relatives, hypothetical diagnoses and routine normal examinations. A negative phrase that is itself a symptom name must be interpreted as that exact name. Return JSON selected integer candidate IDs, never mention IDs. An empty selection is allowed."})
+                "instructions":"Select candidate proposition IDs only. Each candidate fixes the manifestation and the sign derived from local source cues. Do not change the sign. Select only propositions that the full clinical context supports. Include current abnormal manifestations and relevant tongue/pulse findings. Skip historical resolved symptoms, relatives, hypothetical diagnoses and routine normal examinations. A negative phrase that is itself a symptom name must be interpreted as that exact name. Return JSON selected integer candidate IDs, never mention IDs. An empty selection is allowed."})
             selected=response.get("selected")
             if not isinstance(selected,list):raise ValueError("selected_array_missing")
             valid=[];seen=set()
