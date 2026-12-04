@@ -111,6 +111,7 @@ class HybridRetriever:
         names |= {e.id for e in self.graph.entities if e.name in question}
         backend = self.remote_graph or self.graph
         facts = backend.related(names, hops=self.settings.get("retrieval", {}).get("hops", 3), limit=80) if mode in ("kg", "hybrid") and names else []
+        facts = list(facts)[:self.settings.get("retrieval", {}).get("max_facts", 80)]
         context, seen, used = [], set(), 0
         budget = self.settings.get("retrieval", {}).get("max_context_chars", 5000)
         for fact in facts:

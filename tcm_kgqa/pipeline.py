@@ -19,9 +19,6 @@ def build_graph(config, documents, output_dir):
     documents = list(documents)
     if not documents:
         raise ValueError("No source documents supplied")
-    if config.get("ner", {}).get("backend", "fixture") == "fixture":
-        if any(not d.metadata.get("fixture") for d in documents):
-            raise ValueError("Fixture NER only accepts fictional fixtures; select a local NER checkpoint")
     ner, chat = ner_provider(config), chat_provider(config)
     normalizer = normalizer_from(config)
     if config.get("extraction", {}).get("source_field_entities", False):
@@ -55,7 +52,7 @@ def build_graph(config, documents, output_dir):
               "semantic_triples": len({(f.subject.id, f.predicate, f.object.id) for f in graph.facts}),
               "rejected": len(rejected), "methods": dict(Counter(f.method for f in graph.facts)),
               "model_calls_enabled": config.get("allow_model_calls", False),
-              "ner_backend": config.get("ner", {}).get("backend", "fixture")}
+              "ner_backend": config.get("ner", {}).get("backend", "local")}
     write_json(out/"build_report.json", report)
     return graph, report
 

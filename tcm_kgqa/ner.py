@@ -4,24 +4,6 @@ from .schema import NER_LABELS
 from .io import read_json
 from .providers import local_directory
 
-class FixtureNER:
-    """Literal fictional vocabulary for offline integration checks only."""
-    def __init__(self, lexicon):
-        self.lexicon = lexicon
-
-    def predict(self, text):
-        candidates = []
-        for name, label in self.lexicon.items():
-            start = text.find(name)
-            while start >= 0:
-                candidates.append(Mention(name, label, start, start+len(name)))
-                start = text.find(name, start+1)
-        result = []
-        for m in sorted(candidates, key=lambda m: (-len(m.text), m.start, m.label)):
-            if not any(m.start < x.end and x.start < m.end for x in result):
-                result.append(m)
-        return sorted(result, key=lambda m: m.start)
-
 def token_windows(tokenizer, text, max_length=384, stride=64):
     if stride >= max_length-2:
         raise ValueError("stride must be smaller than usable window")
@@ -86,7 +68,6 @@ class LocalNER:
         return predict_text(self.model, self.tokenizer, text, self.manifest, self.device)
 
 def ner_provider(settings):
-    if settings.get("ner", {}).get("backend", "fixture") == "fixture":
-        from .fixtures import LEXICON
-        return FixtureNER(LEXICON)
+    if settings.get("ner", {}).get("backend") != "local":
+        raise ValueError("Explicit real local NER backend required")
     return LocalNER(settings)

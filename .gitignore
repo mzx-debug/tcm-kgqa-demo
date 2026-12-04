@@ -6,3 +6,5 @@ outputs/
 models/
 data/
 *.zip
+
+configs/*.local.json

@@ -1,0 +1,5 @@
+# Real small-scale demo
+The demo runs the real research stages on bounded public-data samples: NER training and held-out testing; unlabeled case/classical-text extraction; real Qwen relation selection/verification; BGE indexing; dedicated Neo4j import and Cypher retrieval; evidence-grounded Qwen answering; independent MTCMB scoring in four modes. No simulated inference backends or generated medical reference answers are included.
+Default budget: 256 NER training records, 32 development records, 32 test records, 12 cases, 8 classical records and 2 real benchmark questions per task.
+A dedicated empty graph database and a fresh output directory are mandatory. Models and source files are explicit prerequisites. Source/model calls and individual stage outcomes are recorded; unavailable dependencies or failed generation fail the run. Small-sample scores are demonstration artifacts, not paper results.
+The active main research run remains paused with its original code, corpus, configuration, database and checkpoints intact. The demo uses its own directory, checkpoint and graph database.

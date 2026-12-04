@@ -30,7 +30,7 @@
     "max_length": 512
   },
   "graph_backend": "memory",
-  "aliases_path": "examples/aliases.json",
+  "aliases_path": null,
   "variant_map": {
     "黃": "黄"
   },

@@ -16,7 +16,7 @@ def config_at(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="TCM KGQA demo: no automatic model/data downloads")
-    parser.add_argument("--config", default="configs/demo.json")
+    parser.add_argument("--config", default="configs/real_demo.example.json")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare-docs")
     p.add_argument("--kind", choices=["tcm-sd", "classics", "ner-source"], required=True)
@@ -51,8 +51,8 @@ def main(argv=None):
     p = sub.add_parser("audit-overlap")
     p.add_argument("--documents", nargs="+", required=True); p.add_argument("--questions", required=True)
     p.add_argument("--output", required=True)
-    p = sub.add_parser("offline-demo")
-    p.add_argument("--output-dir", default="outputs/offline_demo")
+    p = sub.add_parser("real-demo")
+    p.add_argument("--output-dir", required=True)
     args = parser.parse_args(argv)
     cfg = config_at(args.config)
     result = dispatch(args, cfg)
@@ -158,17 +158,7 @@ def dispatch(args, cfg):
         rows = evaluation.overlap_candidates(docs, list(read_jsonl(args.questions)))
         write_json(args.output, rows)
         return {"exact_containment_candidates": len(rows)}
-    if args.command == "offline-demo":
-        if cfg.get("allow_model_calls") or cfg.get("allow_database_calls"):
-            raise ValueError("offline-demo requires disabled model and database calls")
-        from .fixtures import demo_documents, demo_questions
-        graph, report = build_graph(cfg, demo_documents(), args.output_dir)
-        build_index(cfg, graph, args.output_dir)
-        questions = demo_questions()
-        write_jsonl(Path(args.output_dir)/"fictional_questions.jsonl", questions)
-        rag, _ = make_rag(cfg, args.output_dir)
-        answers = [rag.answer(q["question"], q["task"], "hybrid", q["id"]) for q in questions]
-        write_jsonl(Path(args.output_dir)/"fictional_predictions.jsonl", answers)
-        return {"build": report, "fictional_metrics": evaluation.evaluate(questions, answers),
-                "notice": "Fictional fixtures only. No real model, data download, or Neo4j connection."}
+    if args.command == "real-demo":
+        from .real_demo import run
+        return run(cfg, args.output_dir)
     raise ValueError("Unknown command")

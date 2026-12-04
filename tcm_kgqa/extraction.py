@@ -87,9 +87,7 @@ class RelationExtractor:
         payload = {"text": doc.text, "source_kind": doc.source_kind,
                    "entities": [{"text": m.text, "kind": m.kind, "start": m.start, "end": m.end}
                                 for m in mentions],
-                   "schema": schema_for_prompt(),
-                   "fixture": doc.metadata.get("fixture", False),
-                   "fixture_relations": doc.metadata.get("fixture_relations", [])}
+                   "schema": schema_for_prompt()}
         result = self.chat.complete("relations", payload)
         rows = result.get("relations")
         if not isinstance(rows, list):

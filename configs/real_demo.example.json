@@ -1,0 +1,77 @@
+{
+  "allow_model_calls": true,
+  "allow_database_calls": true,
+  "device": "cuda",
+  "ner": {
+    "backend": "local",
+    "encoder_dir": "/srv/models/chinese-roberta-wwm-ext",
+    "checkpoint_dir": "outputs/ner",
+    "head_size": 64,
+    "max_length": 256,
+    "stride": 32,
+    "batch_size": 4,
+    "epochs": 3,
+    "patience": 2,
+    "seed": 42,
+    "encoder_lr": 2e-05,
+    "head_lr": 0.001,
+    "threshold": 0
+  },
+  "chat": {
+    "backend": "local",
+    "model_dir": "/srv/models/Qwen3-8B",
+    "max_input_tokens": 8192,
+    "max_new_tokens": 3072
+  },
+  "embedding": {
+    "backend": "local",
+    "model_dir": "/srv/models/bge-m3",
+    "batch_size": 8,
+    "max_length": 512
+  },
+  "graph_backend": "neo4j",
+  "aliases_path": null,
+  "variant_map": {
+    "黃": "黄"
+  },
+  "include_source_metadata": true,
+  "resume": true,
+  "retrieval": {
+    "top_k": 8,
+    "max_context_chars": 5000,
+    "chunk_size": 384,
+    "overlap": 64,
+    "hops": 3
+  },
+  "use_opencc": true,
+  "extraction": {
+    "source_field_entities": true,
+    "verification_batch_size": 8,
+    "strategy": "candidate"
+  },
+  "neo4j": {
+    "uri": "bolt://127.0.0.1:18787",
+    "user": "neo4j",
+    "database": "neo4j",
+    "password_env": "DEMO_NEO4J_PASSWORD"
+  },
+  "demo": {
+    "seed": 42,
+    "ner_train": 256,
+    "ner_dev": 32,
+    "ner_test": 32,
+    "cases": 12,
+    "classics": 8,
+    "questions_per_task": 2
+  },
+  "data": {
+    "ner_train": "data/raw/ner/train.txt",
+    "ner_dev": "data/raw/ner/dev.txt",
+    "ner_test": "data/raw/ner/test.txt",
+    "cases": "data/raw/cases/TCM_SD_train_dev.zip",
+    "classics": "data/raw/classics/prepared/classics.jsonl",
+    "diagnosis": "data/raw/qa/TCM-Diagnosis.jsonl",
+    "treatment": "data/raw/qa/TCM-FRD.jsonl",
+    "knowledge": "data/raw/qa/TCM-FT.jsonl"
+  }
+}

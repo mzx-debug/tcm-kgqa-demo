@@ -27,19 +27,36 @@ def local_directory(path):
         raise ValueError(f"Local model directory required: {p}. No download attempted.")
     return str(p.resolve())
 
+class AuditedChat:
+    def __init__(self, backend, settings):
+        self.backend, self.settings = backend, settings
+    def complete(self, task, payload):
+        import time
+        start = time.monotonic()
+        try:
+            result = self.backend.complete(task, payload)
+        except Exception:
+            self.record(task, "failed", time.monotonic()-start)
+            raise
+        self.record(task, "completed", time.monotonic()-start)
+        return result
+    def record(self, task, status, seconds):
+        path = Path(self.settings["call_audit_path"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"task":task,"status":status,"seconds":round(seconds,3),"backend":self.settings["chat"]["backend"]})+"\n")
+
 def chat_provider(settings):
-    from .llm import MockChat, LocalChat, ServiceChat
-    backend = settings.get("chat", {}).get("backend", "mock")
-    choices = {"mock": MockChat, "local": LocalChat, "service": ServiceChat}
+    from .llm import LocalChat, ServiceChat
+    backend = settings.get("chat", {}).get("backend")
+    choices = {"local": LocalChat, "service": ServiceChat}
     if backend not in choices:
-        raise ValueError(f"Unknown chat backend: {backend}")
-    return MockChat() if backend == "mock" else choices[backend](settings)
+        raise ValueError("Explicit real chat backend required")
+    instance = choices[backend](settings)
+    return AuditedChat(instance, settings) if settings.get("call_audit_path") else instance
 
 def embedder_provider(settings):
-    from .embedding import HashEmbedder, LocalDenseEmbedder
-    backend = settings.get("embedding", {}).get("backend", "hash")
-    if backend == "hash":
-        return HashEmbedder(settings.get("embedding", {}).get("dimension", 64))
-    if backend == "local":
-        return LocalDenseEmbedder(settings)
-    raise ValueError(f"Unknown embedding backend: {backend}")
+    from .embedding import LocalDenseEmbedder
+    if settings.get("embedding", {}).get("backend") != "local":
+        raise ValueError("Explicit real BGE backend required")
+    return LocalDenseEmbedder(settings)

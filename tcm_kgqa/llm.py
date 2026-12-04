@@ -22,38 +22,6 @@ Use supplied evidence for grounded answers; don't invent citations or doses.
 Only baseline_direct explicitly permits a direct-answer benchmark without retrieved context.
 """
 
-class MockChat:
-    """Deterministic fictional fixtures, not a medical model."""
-    def complete(self, task, payload):
-        if task == "relations":
-            return {"relations": payload.get("fixture_relations", []) if payload.get("fixture") else []}
-        if task == "verify":
-            fact, text = payload["fact"], payload["text"]
-            quote = fact.get("evidence_quote", "")
-            ok = bool(quote and quote in text and fact["subject"] in quote
-                      and fact["object"] in quote)
-            return {"verdict": "supported" if ok else "insufficient"}
-        if task != "answer":
-            raise ValueError(f"Unsupported mock task: {task}")
-        facts = payload.get("facts", [])
-        def names(predicate, end):
-            return sorted({x[end]["name"] for x in facts if x["predicate"] == predicate
-                           and x.get("polarity", "positive") == "positive"})
-        if payload.get("qa_task") == "diagnosis":
-            answer = {"疾病名称": names("DISEASE_SYNDROME", "subject"),
-                      "证名": names("DISEASE_SYNDROME", "object"),
-                      "病位证素": [], "病性证素": []}
-        elif payload.get("qa_task") == "treatment":
-            answer = {"治法": names("SYNDROME_TREATMENT", "object"),
-                      "方剂": names("FORMULA_SYNDROME", "subject"),
-                      "药物组成": names("FORMULA_CONTAINS", "object")}
-        else:
-            answer = "；".join(f'{x["subject"]["name"]}—{x["predicate"]}—{x["object"]["name"]}'
-                              for x in facts) or "虚构演示：参考已检索原文。"
-        return {"answer": answer, "explanation": "离线虚构样例输出，不是模型推理或医疗结论。",
-                "citations": [e["id"] for e in payload.get("evidence", [])][:4],
-                "status": "answered"}
-
 class ServiceChat:
     def __init__(self, settings):
         if not settings.get("allow_model_calls", False):
@@ -63,7 +31,7 @@ class ServiceChat:
 
     def complete(self, task, payload):
         cfg = self.settings["chat"]
-        clean = {k: v for k, v in payload.items() if k not in ("fixture", "fixture_relations")}
+        clean = dict(payload)
         body = {"model": cfg.get("model", "Qwen3-8B"),
                 "messages": [{"role": "system", "content": SYSTEM},
                              {"role": "user", "content": json.dumps(
@@ -97,7 +65,7 @@ class LocalChat:
         self.model.to(settings.get("device", "cpu")).eval()
 
     def complete(self, task, payload):
-        clean = {k: v for k, v in payload.items() if k not in ("fixture", "fixture_relations")}
+        clean = dict(payload)
         messages = [{"role": "system", "content": SYSTEM},
                     {"role": "user", "content": json.dumps(
                         {"task": task, **clean}, ensure_ascii=False)}]
@@ -118,7 +86,7 @@ class LocalChat:
         """Generate a padded batch and preserve each request's response position."""
         texts = []
         for task, payload in requests:
-            clean = {k: v for k, v in payload.items() if k not in ("fixture", "fixture_relations")}
+            clean = dict(payload)
             messages = [{"role": "system", "content": SYSTEM},
                         {"role": "user", "content": json.dumps({"task": task, **clean}, ensure_ascii=False)}]
             texts.append(self.tokenizer.apply_chat_template(
