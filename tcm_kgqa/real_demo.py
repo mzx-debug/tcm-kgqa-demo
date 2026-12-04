@@ -116,7 +116,7 @@ def run(config,output_dir):
                 raise RuntimeError("Evaluation generation failed in mode "+mode)
         report.update(status="completed",real_model_calls=len(completed),
                       ner_metrics=read_json(out/"ner_metrics.json"),graph=read_json(out/"graph/build_report.json"),
-                      note="Pipeline completion demonstration; small-sample metrics are not paper results.")
+                      note="Execution validation only; the small graph and question sample do not support effectiveness evaluation, method comparisons, or claims of knowledge-graph benefit.")
         save();return report
     except BaseException as exc:
         report.update(status="failed",error=type(exc).__name__+": "+str(exc));save();raise

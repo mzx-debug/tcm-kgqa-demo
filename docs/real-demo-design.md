@@ -1,5 +1,9 @@
-# Real small-scale demo
-The demo runs the real research stages on bounded public-data samples: NER training and held-out testing; unlabeled case/classical-text extraction; real Qwen relation selection/verification; BGE indexing; dedicated Neo4j import and Cypher retrieval; evidence-grounded Qwen answering; independent MTCMB scoring in four modes. No simulated inference backends or generated medical reference answers are included.
-Default budget: 256 NER training records, 32 development records, 32 test records, 12 cases, 8 classical records and 2 real benchmark questions per task.
-A dedicated empty graph database and a fresh output directory are mandatory. Models and source files are explicit prerequisites. Source/model calls and individual stage outcomes are recorded; unavailable dependencies or failed generation fail the run. Small-sample scores are demonstration artifacts, not paper results.
-The active main research run remains paused with its original code, corpus, configuration, database and checkpoints intact. The demo uses its own directory, checkpoint and graph database.
+# 真实小规模全流程 Demo
+
+本 Demo 验证公开数据到问答输出的完整执行链路：NER 训练与独立测试、病例与典籍实体关系抽取、Qwen 关系选择与核验、BGE 索引、Neo4j 入库和 Cypher 检索、基于证据的 Qwen 回答，以及 MTCMB 四种问答模式的评分接口。所有模型均实际调用。
+
+默认规模为256条 NER 训练样本、32条开发样本、32条测试样本、12条病例、8条典籍，以及每类任务2道问题。2026年12月4日已完成 GPU 全流程验证。
+
+当前规模仅用于功能验收和联调，不具备正式效果评价意义。分数用于定位流程问题，不能用于方法排名、图谱增益判断或论文实验结论。独立问题未命中当前小图谱时，保留证据不足的输出。
+
+Demo 使用独立目录、检查点和空的专用 Neo4j 数据库。模型和数据必须预先准备；缺少依赖或生成失败会保留错误记录。
