@@ -40,6 +40,8 @@ docker compose up -d
 python -m tcm_kgqa --config configs/real_demo.local.json real-demo --output-dir outputs/run_01
 ```
 
+CPU 试跑将配置中的 `device` 改为 `cpu`，并使用较小的 `demo` 抽样数量；Qwen 在 CPU 上使用 FP32。Linux 可设置 `OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4` 限制占用。CPU 运行同样的真实流程，生成速度需要通过本机实测判断。
+
 Windows PowerShell 使用 `$env:DEMO_NEO4J_PASSWORD='自行设置的口令'`。代码不自动读取 .env。
 
 默认数据库端口为18787，浏览器端口为18747。程序要求数据库为空且输出目录为新目录，以保护其他项目及已有结果。已有模型服务时可将 chat.backend 改为 service 并配置其地址；关系、问答仍真实调用该服务。

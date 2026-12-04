@@ -60,9 +60,12 @@ class LocalChat:
         path = local_directory(settings["chat"]["model_dir"])
         self.tokenizer = AutoTokenizer.from_pretrained(
             path, local_files_only=True, trust_remote_code=False)
+        device = settings.get("device", "cpu")
+        # FP32 is suitable for CPUs without native BF16 matrix instructions.
+        dtype = torch.float32 if str(device).split(":")[0] == "cpu" else "auto"
         self.model = AutoModelForCausalLM.from_pretrained(
-            path, local_files_only=True, trust_remote_code=False, torch_dtype="auto")
-        self.model.to(settings.get("device", "cpu")).eval()
+            path, local_files_only=True, trust_remote_code=False, torch_dtype=dtype)
+        self.model.to(device).eval()
 
     def complete(self, task, payload):
         clean = dict(payload)
