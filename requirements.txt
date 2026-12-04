@@ -1,5 +1,4 @@
 # Optional real-backend dependencies; install explicitly on the target device.
-# For the offline demo, no third-party dependencies are required.
 torch>=2.6
 transformers>=4.51,<5
 numpy>=1.26
